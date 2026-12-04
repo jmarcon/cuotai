@@ -10,7 +10,9 @@ all-features = true
 [licenses]
 confidence-threshold = 0.93
 # Permissive licenses only. MPL-2.0 has per-file copyleft, with no effect on the
-# rest of the project (cssparser, selectors and option-ext, pulled in by Tauri).
+# rest of the project (option-ext through dirs in both workspaces; cssparser,
+# cssparser-macros, dtoa-short and selectors through Tauri). CC0-1.0, MIT-0
+# (dunce) and CDLA-Permissive-2.0 (webpki-root-certs) reach only the desktop.
 allow = [
     "MIT",
     "MIT-0",
@@ -26,10 +28,8 @@ allow = [
     "CC0-1.0",
     "Unlicense",
     "Unicode-3.0",
-    "Unicode-DFS-2016",
     "CDLA-Permissive-2.0",
     "MPL-2.0",
-    "WTFPL",
 ]
 
 [advisories]
@@ -37,18 +37,18 @@ allow = [
 unmaintained = "workspace"
 yanked = "deny"
 ignore = [
-    { id = "RUSTSEC-2023-0071", reason = "rsa Marvin attack (timing side channel); no fixed release exists. The only use is decrypting the Zed login token with an ephemeral key generated for that single login (oauth/reference_native.rs), so an attacker cannot observe repeated private-key operations. Revisit when a fixed rsa is released." },
     { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (announced in chronotope/chrono#1768); no fixed release exists and no known vulnerability. Owner decision 2026-11-17: accepted until 2027-02-15, when a migration off chrono is reviewed." },
     { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained (announced in chronotope/chrono#1768); no fixed release exists and no known vulnerability. Owner decision 2026-11-17: accepted until 2027-02-15, when a migration off chrono-tz is reviewed." },
-    { id = "RUSTSEC-2026-0594", reason = "cookie private-cookie nonces can repeat after fork(); no fixed stable release exists (0.19 is an rc). cookie reaches only the desktop, through tauri, with its default features: the private feature that holds PrivateJar is not compiled, and the desktop never forks to seal cookies. Revisit when tauri moves to a fixed cookie." },
 ]
 
 [bans]
 multiple-versions = "warn"
-# The workspace crates depend on each other by `path` and are not yet marked
-# `publish = false`, so cargo-deny treats those paths as wildcards. Switch to
-# "deny" if the crates are marked as not publishable.
-wildcards = "warn"
+# cuotai-tui depends on cuotai-core by path and version (both are published);
+# the desktop (`publish = false`) depends on it by path only, which
+# allow-wildcard-paths accepts for an unpublished crate. Any other wildcard
+# requirement fails.
+wildcards = "deny"
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

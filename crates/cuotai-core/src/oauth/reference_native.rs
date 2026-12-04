@@ -283,7 +283,7 @@ struct ZedLogin {
     http: reqwest::Client,
     listener: TcpListener,
     cloud_base: String,
-    private_key: rsa::RsaPrivateKey,
+    private_key: rsa::PrivateKey,
     system_id: String,
     deadline: Instant,
 }
@@ -306,21 +306,19 @@ async fn begin_zed(
 
     // Ephemeral 2048-bit RSA keypair; the private key never leaves the host.
     // Key generation is CPU-bound — keep it off the async executor.
-    let private_key = tokio::task::spawn_blocking(|| {
-        let mut rng = rand::rngs::OsRng;
-        rsa::RsaPrivateKey::new(&mut rng, 2048)
-    })
-    .await
-    .map_err(|_| OAuthError::Network)?
-    .map_err(|_| {
-        OAuthError::Configuration(crate::text::Localized::fixed(
-            "oauth_error.native.local_key_generation_failed",
-            "Failed to generate the local login key.",
-        ))
-    })?;
+    let private_key =
+        tokio::task::spawn_blocking(|| rsa::PrivateKey::new(&mut getrandom::SysRng, 2048))
+            .await
+            .map_err(|_| OAuthError::Network)?
+            .map_err(|_| {
+                OAuthError::Configuration(crate::text::Localized::fixed(
+                    "oauth_error.native.local_key_generation_failed",
+                    "Failed to generate the local login key.",
+                ))
+            })?;
 
     use rsa::pkcs1::EncodeRsaPublicKey;
-    let public_der = rsa::RsaPublicKey::from(&private_key)
+    let public_der = rsa::PublicKey::from(&private_key)
         .to_pkcs1_der()
         .map_err(|_| {
             OAuthError::Configuration(crate::text::Localized::fixed(
@@ -497,14 +495,14 @@ fn parse_zed_callback(target: &str) -> Option<(String, String)> {
 /// Decrypt the callback's access token: RSA-OAEP/SHA-256 first (what zed.dev
 /// uses), falling back to PKCS#1 v1.5 exactly like the reference. A v1.5
 /// "success" that does not decode as clean UTF-8 is rejected as garbage.
-fn decrypt_zed_token(encrypted: &str, key: &rsa::RsaPrivateKey) -> Result<String, OAuthError> {
+fn decrypt_zed_token(encrypted: &str, key: &rsa::PrivateKey) -> Result<String, OAuthError> {
     let bytes = B64URL_TOLERANT
         .decode(encrypted.trim())
         .map_err(|_| OAuthError::InvalidResponse)?;
-    let plain = match key.decrypt(rsa::Oaep::new::<Sha256>(), &bytes) {
+    let plain = match key.oaep_decrypt::<rsa::sha2::Sha256>(&bytes) {
         Ok(plain) => plain,
         Err(_) => key
-            .decrypt(rsa::Pkcs1v15Encrypt, &bytes)
+            .pkcs1v15_decrypt(&bytes)
             .map_err(|_| OAuthError::InvalidResponse)?,
     };
     let text = String::from_utf8(plain).map_err(|_| OAuthError::InvalidResponse)?;
@@ -1086,9 +1084,8 @@ mod tests {
         }
     }
 
-    fn test_rsa_key() -> rsa::RsaPrivateKey {
-        let mut rng = rand::rngs::OsRng;
-        rsa::RsaPrivateKey::new(&mut rng, 2048).expect("keygen")
+    fn test_rsa_key() -> rsa::PrivateKey {
+        rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).expect("keygen")
     }
 
     static LOOPBACK_HOSTS: &[&str] = &["127.0.0.1"];
@@ -1110,10 +1107,9 @@ mod tests {
     #[test]
     fn zed_token_decrypts_oaep_sha256() {
         let key = test_rsa_key();
-        let public = rsa::RsaPublicKey::from(&key);
-        let mut rng = rand::rngs::OsRng;
+        let public = rsa::PublicKey::from(&key);
         let encrypted = public
-            .encrypt(&mut rng, rsa::Oaep::new::<Sha256>(), b"zed-token-123")
+            .oaep_encrypt::<rsa::sha2::Sha256>(b"zed-token-123")
             .expect("encrypt");
         let encoded = URL_SAFE_NO_PAD.encode(encrypted);
         assert_eq!(
@@ -1125,11 +1121,8 @@ mod tests {
     #[test]
     fn zed_token_decrypts_pkcs1_v15_fallback() {
         let key = test_rsa_key();
-        let public = rsa::RsaPublicKey::from(&key);
-        let mut rng = rand::rngs::OsRng;
-        let encrypted = public
-            .encrypt(&mut rng, rsa::Pkcs1v15Encrypt, b"zed-token-456")
-            .expect("encrypt");
+        let public = rsa::PublicKey::from(&key);
+        let encrypted = public.pkcs1v15_encrypt(b"zed-token-456").expect("encrypt");
         let encoded = URL_SAFE.encode(encrypted); // padded base64url tolerated
         assert_eq!(
             decrypt_zed_token(&encoded, &key).expect("decrypt"),
@@ -1141,10 +1134,9 @@ mod tests {
     fn zed_token_rejects_wrong_key_and_garbage() {
         let key = test_rsa_key();
         let other = test_rsa_key();
-        let public = rsa::RsaPublicKey::from(&other);
-        let mut rng = rand::rngs::OsRng;
+        let public = rsa::PublicKey::from(&other);
         let encrypted = public
-            .encrypt(&mut rng, rsa::Oaep::new::<Sha256>(), b"zed-token-789")
+            .oaep_encrypt::<rsa::sha2::Sha256>(b"zed-token-789")
             .expect("encrypt");
         let encoded = URL_SAFE_NO_PAD.encode(encrypted);
         // A v1.5 fallback against the wrong key may "succeed" with garbage;
@@ -1154,9 +1146,9 @@ mod tests {
         // Empty plaintext is also rejected.
         let empty_encrypted = {
             let key = test_rsa_key();
-            let public = rsa::RsaPublicKey::from(&key);
+            let public = rsa::PublicKey::from(&key);
             public
-                .encrypt(&mut rng, rsa::Oaep::new::<Sha256>(), b"")
+                .oaep_encrypt::<rsa::sha2::Sha256>(b"")
                 .expect("encrypt")
         };
         let encoded_empty = URL_SAFE_NO_PAD.encode(empty_encrypted);
