@@ -117,7 +117,7 @@ pub(crate) async fn begin(
         .port();
 
     // Ephemeral X25519 keypair; public half travels as base64 SPKI in `pk`.
-    let secret = StaticSecret::random_from_rng(rand::rngs::OsRng);
+    let secret = StaticSecret::random();
     let public = PublicKey::from(&secret);
     let public_raw: [u8; 32] = *public.as_bytes();
     let mut spki = Vec::with_capacity(X25519_SPKI_PREFIX.len() + EPHEMERAL_PUB_BYTES);
@@ -634,7 +634,7 @@ mod tests {
         json: &str,
         force_ephemeral: Option<[u8; 32]>,
     ) -> String {
-        let server_secret = StaticSecret::random_from_rng(rand::rngs::OsRng);
+        let server_secret = StaticSecret::random();
         let server_pub_raw =
             force_ephemeral.unwrap_or_else(|| *PublicKey::from(&server_secret).as_bytes());
         let shared = match force_ephemeral {
@@ -659,7 +659,7 @@ mod tests {
     }
 
     fn fresh_secret() -> (StaticSecret, [u8; 32]) {
-        let secret = StaticSecret::random_from_rng(rand::rngs::OsRng);
+        let secret = StaticSecret::random();
         let raw = *PublicKey::from(&secret).as_bytes();
         (secret, raw)
     }
@@ -1087,7 +1087,7 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let callback_path = "/mimo-callback/testdeadline".to_owned();
         let redirect_uri = format!("http://127.0.0.1:{port}{callback_path}");
-        let secret = StaticSecret::random_from_rng(rand::rngs::OsRng);
+        let secret = StaticSecret::random();
         let pending = PendingLogin {
             prompt: LoginPrompt {
                 url: format!("{PLATFORM_URL}{AUTHORIZE_PATH}?redirect_uri={redirect_uri}"),

@@ -45,7 +45,7 @@ url = "2"
 # the 9router client (the same rustls and ring reqwest already uses).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rsa = "0.9"
-x25519-dalek = { version = "2", features = ["static_secrets"] }
+x25519-dalek = { version = "3", features = ["static_secrets", "getrandom"] }
 aes-gcm = "0.10"
 rusqlite = { version = "0.41", features = ["bundled", "functions"] }
 dirs = "6"
