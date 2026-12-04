@@ -19,6 +19,7 @@
 
 use super::{OAuthError, OAuthToken};
 
+mod chunks;
 #[cfg(debug_assertions)]
 pub(crate) mod sqlite_dev;
 
@@ -143,14 +144,14 @@ impl SystemTokenStore {
         SystemTokenStore
     }
 
-    /// Open the store entry for `id`, verifying the native credential store
-    /// initialized successfully. Backend error text is never surfaced.
-    fn entry(id: &str) -> Result<keyring::v1::Entry, OAuthError> {
+    /// Validate `id` and verify the native credential store initialized
+    /// successfully. Backend error text is never surfaced.
+    fn checked(id: &str) -> Result<&str, OAuthError> {
         let id = validate_id(id)?;
         if keyring::v1::Entry::store_status().is_err() {
             return Err(storage_error());
         }
-        keyring::v1::Entry::new(SERVICE_NAME, id).map_err(|_| storage_error())
+        Ok(id)
     }
 
     /// PRD 0052 RF5.4: delete every entry of the vault service `service`
@@ -237,44 +238,77 @@ fn storage_error() -> OAuthError {
 }
 
 /// A refused vault write: an entry larger than the vault accepts (Windows
-/// Credential Manager keeps at most 2560 bytes) says so; anything else is
+/// Credential Manager keeps at most 2560 bytes, which [`chunks`] splits
+/// around; this remains for a payload over its chunk budget) says so; anything else is
 /// the vault being unavailable. Never carries the value.
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 fn save_error(error: &keyring::v1::Error) -> OAuthError {
     match error {
-        keyring::v1::Error::TooLong(..) => OAuthError::Storage(crate::text::Localized::fixed(
-            "oauth_error.store.too_long",
-            "This credential is too large for the system vault.",
-        )),
+        keyring::v1::Error::TooLong(..) => chunks::too_long(),
         _ => storage_error(),
+    }
+}
+
+/// UTF-16 units one entry of the platform vault holds, when it is small
+/// enough for a token to need splitting ([`chunks`]): only Windows.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+const ENTRY_UNITS: Option<usize> = if cfg!(target_os = "windows") {
+    Some(chunks::WINDOWS_ENTRY_UNITS)
+} else {
+    None
+};
+
+/// The entries of [`SERVICE_NAME`] in the platform vault, by key. Keys are
+/// a validated credential id or a chunk key derived from one.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+struct VaultEntries;
+
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+impl chunks::Entries for VaultEntries {
+    fn get(&self, key: &str) -> Result<Option<String>, OAuthError> {
+        let entry = keyring::v1::Entry::new(SERVICE_NAME, key).map_err(|_| storage_error())?;
+        match entry.get_password() {
+            Ok(raw) => Ok(Some(raw)),
+            Err(keyring::v1::Error::NoEntry) => Ok(None),
+            Err(_) => Err(storage_error()),
+        }
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), OAuthError> {
+        keyring::v1::Entry::new(SERVICE_NAME, key)
+            .map_err(|_| storage_error())?
+            .set_password(value)
+            .map_err(|error| save_error(&error))
+    }
+
+    fn remove(&self, key: &str) -> Result<(), OAuthError> {
+        let entry = keyring::v1::Entry::new(SERVICE_NAME, key).map_err(|_| storage_error())?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::v1::Error::NoEntry) => Ok(()),
+            Err(_) => Err(storage_error()),
+        }
     }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl TokenStore for SystemTokenStore {
     fn load(&self, id: &str) -> Result<Option<OAuthToken>, OAuthError> {
-        let entry = Self::entry(id)?;
-        match entry.get_password() {
-            Ok(raw) => decode(&raw).map(Some),
-            Err(keyring::v1::Error::NoEntry) => Ok(None),
-            Err(_) => Err(storage_error()),
+        let id = Self::checked(id)?;
+        match chunks::load(&VaultEntries, id)? {
+            Some(raw) => decode(&raw).map(Some),
+            None => Ok(None),
         }
     }
 
     fn save(&self, id: &str, token: &OAuthToken) -> Result<(), OAuthError> {
-        let entry = Self::entry(id)?;
+        let id = Self::checked(id)?;
         let payload = encode(token)?;
-        entry
-            .set_password(&payload)
-            .map_err(|error| save_error(&error))
+        chunks::save(&VaultEntries, id, &payload, ENTRY_UNITS)
     }
 
     fn delete(&self, id: &str) -> Result<(), OAuthError> {
-        let entry = Self::entry(id)?;
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::v1::Error::NoEntry) => Ok(()), // absent: idempotent success
-            Err(_) => Err(storage_error()),
-        }
+        let id = Self::checked(id)?;
+        chunks::delete(&VaultEntries, id) // absent: idempotent success
     }
 }
 
