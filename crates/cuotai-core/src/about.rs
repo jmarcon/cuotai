@@ -153,6 +153,13 @@ static LIBRARIES: &[Library] = &[
         &[Core],
     ),
     lib(
+        "getrandom",
+        "MIT OR Apache-2.0",
+        "https://github.com/rust-random/getrandom",
+        Role::Runtime,
+        &[Core],
+    ),
+    lib(
         "hmac",
         "MIT OR Apache-2.0",
         "https://github.com/RustCrypto/MACs",

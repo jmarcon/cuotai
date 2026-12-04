@@ -43,7 +43,7 @@
 
 **Open items (2026-11-14 re-validation):** (1) Owner settings: give the `channels` environment the tag-only `v*` deployment rule (S-01; [`docs/releasing.md`](../releasing.md) already describes it as configured), delete the duplicate `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN` from the `release` environment (S-05), and turn on immutable releases (S-06). (2) The `brew trust` step in the README of the external tap repository `jmarcon/homebrew-cuotai` (V-12). (3) The About subtitle ellipsis (V-12) and the bundle `publisher`, left at its default because changing it moves the NSIS registry key that remembers the install folder (V-11). (4) Only the next tag proves the cache-free jobs' timing, the post-build Linux updater signatures and the new release-page layout.
 
-The first `cargo deny` also found four `rustls` advisories and a yanked package, fixed in 0.17.1 (`chore(security)`). The `rsa` advisory `RUSTSEC-2023-0071` remains ignored, as no fixed version exists, with the justification recorded in `deny.toml`.
+The first `cargo deny` also found four `rustls` advisories and a yanked package, fixed in 0.17.1 (`chore(security)`). The `rsa` advisory `RUSTSEC-2023-0071` stayed ignored while no fixed version existed; `rsa` 0.10.0 fixed it in December 2026, and the exception was removed from `deny.toml`.
 
 > **Scope note (2026-10-21):** the build, signing, publication (RF3) and installation-channel (RF4) requirements below are detailed and superseded by [PRD 0021](0021_release-pipeline-and-package-managers.md) (release pipeline and package-manager publishing). They stay here as the original summary; new work on them follows PRD 0021. RF1, RF2, RF5, RF6 and RF7 remain in this plan.
 
