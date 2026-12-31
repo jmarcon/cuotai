@@ -13,6 +13,13 @@ How to read the history:
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-31
+
+### Security
+
+- The JSON library is updated for three security advisories, one of which could let a malicious provider response crash the desktop app (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) (971bdf7).
+- On Linux, another program can no longer cut Cuotai off from D-Bus, which it uses for saved sign-ins and notifications (RUSTSEC-2026-0724) (e1a3c18).
+
 ## [1.0.1] - 2026-12-04
 
 ### Fixed
@@ -1338,7 +1345,8 @@ Cuotai went through its internal builds 0.1.0 to 0.79.0 between 2026-10-01 and 2
 
 - Credentials travel only over HTTPS, OAuth client secrets are not kept in memory while a browser login waits, `cuotai --serve` requires a bearer token by default, hooks and extensions run in private directories with checked permissions, removing an account also deletes its web session, and dependency advisories were fixed as they appeared (PRD 0012 INT-04; PRD 0013 FIX-01, FIX-02; PRD 0017 FIX-04; PRD 0016 FIX-06).
 
-[Unreleased]: https://github.com/jmarcon/cuotai/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/jmarcon/cuotai/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/jmarcon/cuotai/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/jmarcon/cuotai/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jmarcon/cuotai/compare/v0.89.0...v1.0.0
 [0.89.0]: https://github.com/jmarcon/cuotai/compare/v0.88.0...v0.89.0
